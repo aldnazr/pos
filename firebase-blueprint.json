@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product item available for sale at the POS register.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated merchant UID owning this catalog item."
+        },
+        "sku": {
+          "type": "string",
+          "description": "Stock keeping unit identifier (e.g., TC-ACC-008)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the product."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Accessories", "Apparel", "Drinks", "Gift Cards"],
+          "description": "Product category tab."
+        },
+        "priceCents": {
+          "type": "integer",
+          "description": "Unit price in integer cents."
+        },
+        "stock": {
+          "type": "integer",
+          "description": "Current inventory stock count."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional product thumbnail URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when product was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when product was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "sku", "name", "category", "priceCents", "stock", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Point-of-sale customer order and receipt record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated merchant UID owning this order."
+        },
+        "orderNumber": {
+          "type": "string",
+          "description": "Human-readable order number (e.g., #TC-1048)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Paid", "Open", "Refunded"],
+          "description": "Settlement status of the order."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Card", "Cash", "QR / Tap"],
+          "description": "Tender method used for payment."
+        },
+        "itemsSummary": {
+          "type": "string",
+          "description": "Formatted line item summary shown on order row and receipt."
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Total units sold in the order."
+        },
+        "totalCents": {
+          "type": "integer",
+          "description": "Total order amount in integer cents."
+        },
+        "timeLabel": {
+          "type": "string",
+          "description": "Formatted local time label for display."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "orderNumber", "status", "paymentMethod", "itemsSummary", "itemCount", "totalCents", "timeLabel", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "User-scoped product catalog and inventory items."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "User-scoped POS orders and receipts."
+    }
+  }
+}

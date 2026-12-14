@@ -1,0 +1,101 @@
+<resources>
+    <string name="app_name">TillCraft</string>
+
+    <!-- Auth -->
+    <string name="auth_brand_title">TillCraft POS</string>
+    <string name="auth_subtitle">Minimalist register, receipts, product catalog, and shift summary.</string>
+    <string name="auth_shift_badge">Shift #04 · Cloud Synced</string>
+    <string name="auth_sync_note">Sign in with Google to sync your catalog, orders, and shift metrics securely across devices.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="cd_sign_out">Sign out of TillCraft</string>
+
+    <!-- Navigation -->
+    <string name="nav_register">Register</string>
+    <string name="nav_orders">Orders</string>
+    <string name="nav_catalog">Catalog</string>
+    <string name="nav_sales">Sales</string>
+
+    <!-- Register -->
+    <string name="register_title">Register</string>
+    <string name="register_clear">Clear</string>
+    <string name="register_search_placeholder">Add item by name or SKU</string>
+    <string name="cd_scan_barcode">Scan barcode</string>
+    <string name="cd_decrease_qty">Decrease quantity</string>
+    <string name="cd_increase_qty">Increase quantity</string>
+    <string name="register_single_item">1 item in cart</string>
+    <string name="register_multi_items">%1$d items in cart</string>
+    <string name="register_charge_format">Charge %1$s</string>
+    <string name="take_payment_title">Take payment</string>
+    <string name="total_due_format">Total due: %1$s</string>
+    <string name="complete_sale">Complete sale</string>
+    <string name="cd_close">Close</string>
+
+    <!-- Barcode Scanner Quick Lookup -->
+    <string name="scanner_dialog_title">Barcode Scanner</string>
+    <string name="scanner_dialog_subtitle">Enter or tap a product SKU to ring it up on the register.</string>
+    <string name="scanner_sku_placeholder">e.g. TC-ACC-008</string>
+    <string name="scanner_add_sku">Add SKU</string>
+    <string name="scanner_ready_toast">Scanner ready</string>
+
+    <!-- Orders -->
+    <string name="orders_title">Orders</string>
+    <string name="shift_label">Shift #04</string>
+    <string name="orders_search_placeholder">Search order # or payment</string>
+    <string name="orders_single_count">1 order</string>
+    <string name="orders_multi_count">%1$d orders</string>
+    <string name="orders_tap_hint">Tap order for receipt</string>
+    <string name="receipt_total">Total</string>
+    <string name="action_close">Close</string>
+    <string name="action_print_receipt">Print receipt</string>
+    <string name="action_mark_paid">Mark paid</string>
+    <string name="action_refund">Refund order</string>
+    <string name="orders_empty_title">No matching orders</string>
+    <string name="orders_empty_subtitle">Try another order number, payment method, or status tab.</string>
+
+    <!-- Catalog -->
+    <string name="catalog_title">Catalog</string>
+    <string name="catalog_new">New</string>
+    <string name="catalog_search_placeholder">Search products or SKU</string>
+    <string name="action_clear">Clear</string>
+    <string name="catalog_single_count">1 item</string>
+    <string name="catalog_multi_count">%1$d items</string>
+    <string name="catalog_low_or_out_format">%1$d low or out</string>
+    <string name="catalog_empty_title">No matching items</string>
+    <string name="catalog_empty_subtitle">Try another search term or clear your filter.</string>
+    <string name="catalog_reset_filters">Reset filters</string>
+    <string name="catalog_new_item">New item</string>
+    <string name="catalog_add_to_catalog">Add to catalog</string>
+    <string name="field_item_name">Item name</string>
+    <string name="placeholder_item_name">Ceramic Pour-Over</string>
+    <string name="field_sku">SKU</string>
+    <string name="field_category">Category</string>
+    <string name="field_price">Price ($)</string>
+    <string name="field_stock">Stock</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="cd_decrease_stock">Decrease stock</string>
+    <string name="cd_increase_stock">Increase stock</string>
+
+    <!-- Sales -->
+    <string name="sales_title">Sales</string>
+    <string name="action_close_shift">Close shift</string>
+    <string name="metric_net_sales">Net sales</string>
+    <string name="metric_orders">Orders</string>
+    <string name="metric_avg_ticket">Avg ticket</string>
+    <string name="metric_items_sold">Items sold</string>
+    <string name="section_payment_mix">Payment mix</string>
+    <string name="section_top_items">Top items</string>
+    <string name="sold_count_format">%1$d sold</string>
+    <string name="shift_exported_toast">Shift #04 summary exported</string>
+    <string name="receipt_printed_toast">Receipt sent to printer</string>
+
+    <!-- Categories & Filters -->
+    <string name="filter_all">All</string>
+    <string name="filter_low">Low</string>
+    <string name="status_out">Out</string>
+    <string name="status_low_format">%1$d low</string>
+    <string name="status_left_format">%1$d left</string>
+    <string name="loading_label">Syncing TillCraft data…</string>
+    <string name="retry_label">Retry</string>
+</resources>

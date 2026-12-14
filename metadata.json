@@ -1,0 +1,6 @@
+{
+  "name": "TillCraft",
+  "description": "Minimalist point-of-sale register, orders & receipts, product catalog, and shift sales summary app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

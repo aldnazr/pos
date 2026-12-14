@@ -1,0 +1,281 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.signOut
+import com.example.data.TillCraftRepository
+import com.example.ui.AuthScreen
+import com.example.ui.CatalogScreen
+import com.example.ui.OrdersScreen
+import com.example.ui.PosTab
+import com.example.ui.PosViewModel
+import com.example.ui.RegisterScreen
+import com.example.ui.SalesScreen
+import com.example.ui.components.FloatingPillToast
+import com.example.ui.components.PosBottomNavigation
+import com.example.ui.components.PosNavigationRail
+import com.example.ui.theme.TillCraftTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    enableEdgeToEdge()
+    setContent {
+      TillCraftTheme {
+        AppContent()
+      }
+    }
+  }
+}
+
+@Composable
+fun AppContent() {
+  var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+  DisposableEffect(Unit) {
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+      currentUser = auth.currentUser
+    }
+    Firebase.auth.addAuthStateListener(listener)
+    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+  }
+
+  val user = currentUser
+  if (user == null) {
+    AuthScreen(
+      onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+    )
+  } else {
+    val uid = user.uid
+    key(uid) {
+      TillCraftPosShell(currentUserId = uid)
+    }
+  }
+}
+
+@Composable
+private fun TillCraftPosShell(
+  currentUserId: String,
+) {
+  val viewModel: PosViewModel = viewModel(
+    key = currentUserId,
+    factory = viewModelFactory {
+      initializer {
+        val app = checkNotNull(this[APPLICATION_KEY]) {
+          "APPLICATION_KEY missing from CreationExtras"
+        }
+        val databaseId = app.getString(R.string.firestore_database_id)
+        val db = FirebaseFirestore.getInstance(databaseId)
+        PosViewModel(TillCraftRepository(db), currentUserId)
+      }
+    },
+  )
+
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  var selectedTab by rememberSaveable { mutableStateOf(PosTab.REGISTER) }
+  BackHandler(enabled = selectedTab != PosTab.REGISTER) {
+    selectedTab = PosTab.REGISTER
+  }
+
+  val productsState by viewModel.productsState.collectAsStateWithLifecycle()
+  val ordersState by viewModel.ordersState.collectAsStateWithLifecycle()
+  val cartQuantities by viewModel.cartQuantities.collectAsStateWithLifecycle()
+  val selectedPaymentMethod by viewModel.selectedPaymentMethod.collectAsStateWithLifecycle()
+  val isProcessing by viewModel.isProcessingAction.collectAsStateWithLifecycle()
+  val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+  val salesPeriod by viewModel.salesPeriod.collectAsStateWithLifecycle()
+  val salesSummary by viewModel.salesSummary.collectAsStateWithLifecycle()
+
+  val scannerReadyMsg = stringResource(R.string.scanner_ready_toast)
+  val receiptPrintedMsg = stringResource(R.string.receipt_printed_toast)
+  val shiftExportedMsg = stringResource(R.string.shift_exported_toast)
+
+  LaunchedEffect(toastMessage) {
+    if (toastMessage != null) {
+      delay(2200)
+      viewModel.clearToast()
+    }
+  }
+
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(MaterialTheme.colorScheme.surface)
+      .windowInsetsPadding(WindowInsets.statusBars),
+  ) {
+    val isExpanded = maxWidth >= 600.dp
+
+    if (isExpanded) {
+      Row(modifier = Modifier.fillMaxSize()) {
+        PosNavigationRail(
+          selectedTab = selectedTab,
+          onSelectTab = { selectedTab = it },
+        )
+        VerticalDivider(
+          thickness = 1.dp,
+          color = MaterialTheme.colorScheme.outlineVariant,
+          modifier = Modifier.fillMaxHeight(),
+        )
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight(),
+          contentAlignment = Alignment.TopCenter,
+        ) {
+          PosScreenSwitch(
+            selectedTab = selectedTab,
+            viewModel = viewModel,
+            productsState = productsState,
+            ordersState = ordersState,
+            cartQuantities = cartQuantities,
+            selectedPaymentMethod = selectedPaymentMethod,
+            isProcessing = isProcessing,
+            salesPeriod = salesPeriod,
+            salesSummary = salesSummary,
+            scannerReadyMsg = scannerReadyMsg,
+            receiptPrintedMsg = receiptPrintedMsg,
+            shiftExportedMsg = shiftExportedMsg,
+            onSignOut = { signOut(credentialManager, scope) },
+            modifier = Modifier
+              .fillMaxHeight()
+              .widthIn(max = 640.dp),
+          )
+        }
+      }
+    } else {
+      Column(modifier = Modifier.fillMaxSize()) {
+        PosScreenSwitch(
+          selectedTab = selectedTab,
+          viewModel = viewModel,
+          productsState = productsState,
+          ordersState = ordersState,
+          cartQuantities = cartQuantities,
+          selectedPaymentMethod = selectedPaymentMethod,
+          isProcessing = isProcessing,
+          salesPeriod = salesPeriod,
+          salesSummary = salesSummary,
+          scannerReadyMsg = scannerReadyMsg,
+          receiptPrintedMsg = receiptPrintedMsg,
+          shiftExportedMsg = shiftExportedMsg,
+          onSignOut = { signOut(credentialManager, scope) },
+          modifier = Modifier.weight(1f),
+        )
+        PosBottomNavigation(
+          selectedTab = selectedTab,
+          onSelectTab = { selectedTab = it },
+        )
+      }
+    }
+
+    FloatingPillToast(
+      message = toastMessage,
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .padding(top = 64.dp),
+    )
+  }
+}
+
+@Composable
+private fun PosScreenSwitch(
+  selectedTab: PosTab,
+  viewModel: PosViewModel,
+  productsState: com.example.data.UiState<List<com.example.data.Product>>,
+  ordersState: com.example.data.UiState<List<com.example.data.Order>>,
+  cartQuantities: Map<String, Int>,
+  selectedPaymentMethod: com.example.data.PaymentMethod,
+  isProcessing: Boolean,
+  salesPeriod: com.example.ui.SalesPeriod,
+  salesSummary: com.example.ui.SalesSummaryUi,
+  scannerReadyMsg: String,
+  receiptPrintedMsg: String,
+  shiftExportedMsg: String,
+  onSignOut: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  when (selectedTab) {
+    PosTab.REGISTER -> RegisterScreen(
+      productsState = productsState,
+      cartQuantities = cartQuantities,
+      selectedPaymentMethod = selectedPaymentMethod,
+      isProcessing = isProcessing,
+      onIncrementCart = viewModel::incrementCart,
+      onDecrementCart = viewModel::decrementCart,
+      onClearCart = viewModel::clearCart,
+      onSelectPaymentMethod = viewModel::selectPaymentMethod,
+      onCompleteSale = viewModel::completeSale,
+      onScannedSku = { sku -> viewModel.addScannedSkuToCart(sku) },
+      onScannerReadyToast = { viewModel.showToast(scannerReadyMsg) },
+      modifier = modifier,
+    )
+    PosTab.ORDERS -> OrdersScreen(
+      ordersState = ordersState,
+      isProcessing = isProcessing,
+      onUpdateOrderStatus = viewModel::updateOrderStatus,
+      onPrintReceipt = { viewModel.showToast(receiptPrintedMsg) },
+      onSignOut = onSignOut,
+      modifier = modifier,
+    )
+    PosTab.CATALOG -> CatalogScreen(
+      productsState = productsState,
+      isProcessing = isProcessing,
+      onCreateProduct = viewModel::saveNewProduct,
+      onUpdateProduct = viewModel::updateProduct,
+      onScannedSkuToCatalogFilter = { sku -> viewModel.showToast("Filtered: $sku") },
+      onScannerReadyToast = { viewModel.showToast(scannerReadyMsg) },
+      modifier = modifier,
+    )
+    PosTab.SALES -> SalesScreen(
+      selectedPeriod = salesPeriod,
+      summary = salesSummary,
+      onSelectPeriod = viewModel::selectSalesPeriod,
+      onCloseShift = { viewModel.showToast(shiftExportedMsg) },
+      modifier = modifier,
+    )
+  }
+}
