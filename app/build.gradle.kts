@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -26,11 +27,21 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      // Local credentials live in the gitignored key.properties at the root;
+      // environment variables (CI / AI Studio) take precedence when set.
+      val keystoreProperties = Properties().apply {
+        val propertiesFile = rootProject.file("key.properties")
+        if (propertiesFile.exists()) {
+          propertiesFile.inputStream().use { load(it) }
+        }
+      }
+      fun signingProperty(envName: String, propertyName: String): String? =
+        System.getenv(envName) ?: keystoreProperties.getProperty(propertyName)
+
+      storeFile = file(signingProperty("KEYSTORE_PATH", "storeFile") ?: "${rootDir}/keystore")
+      storePassword = signingProperty("STORE_PASSWORD", "storePassword")
+      keyAlias = signingProperty("KEY_ALIAS", "keyAlias") ?: "upload"
+      keyPassword = signingProperty("KEY_PASSWORD", "keyPassword")
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")

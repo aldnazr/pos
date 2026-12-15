@@ -20,6 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
+import com.example.auth.onGuestSignInClicked
 import com.example.ui.theme.MonoSmall
 
 @Composable
@@ -56,6 +58,7 @@ fun AuthScreen(
 
   var isCheckingAutoSignIn by remember { mutableStateOf(true) }
   var isSigningIn by remember { mutableStateOf(false) }
+  var isGuestSigningIn by remember { mutableStateOf(false) }
   var errorMessage by remember { mutableStateOf<String?>(null) }
 
   LaunchedEffect(Unit) {
@@ -182,7 +185,7 @@ fun AuthScreen(
             },
           )
         },
-        enabled = !isSigningIn && !isCheckingAutoSignIn,
+        enabled = !isSigningIn && !isGuestSigningIn && !isCheckingAutoSignIn,
         shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(
           containerColor = MaterialTheme.colorScheme.primary,
@@ -206,6 +209,54 @@ fun AuthScreen(
           )
         }
       }
+
+      OutlinedButton(
+        onClick = {
+          errorMessage = null
+          isGuestSigningIn = true
+          onGuestSignInClicked(
+            onAuthSuccess = {
+              isGuestSigningIn = false
+              onAuthSuccess()
+            },
+            onAuthError = { msg ->
+              isGuestSigningIn = false
+              errorMessage = msg
+            },
+            scope = scope,
+          )
+        },
+        enabled = !isSigningIn && !isGuestSigningIn && !isCheckingAutoSignIn,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = ButtonDefaults.outlinedButtonColors(
+          contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(48.dp)
+          .testTag("guest_sign_in_button"),
+      ) {
+        if (isGuestSigningIn) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(20.dp),
+            color = MaterialTheme.colorScheme.onSurface,
+            strokeWidth = 2.dp,
+          )
+        } else {
+          Text(
+            text = stringResource(R.string.continue_as_guest),
+            style = MaterialTheme.typography.labelLarge,
+          )
+        }
+      }
+
+      Text(
+        text = stringResource(R.string.guest_data_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+      )
     }
   }
 }

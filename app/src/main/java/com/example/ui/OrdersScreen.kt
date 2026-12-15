@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,11 +75,14 @@ fun OrdersScreen(
   onUpdateOrderStatus: (orderId: String, status: OrderStatus, onDone: () -> Unit) -> Unit,
   onPrintReceipt: () -> Unit,
   onSignOut: () -> Unit,
+  isGuest: Boolean = false,
+  onUpgradeToGoogle: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var searchQuery by remember { mutableStateOf("") }
   var activeFilter by remember { mutableStateOf(OrderFilter.ALL) }
   var selectedOrder by remember { mutableStateOf<Order?>(null) }
+  var showGuestSignOutConfirm by remember { mutableStateOf(false) }
 
   val orders = (ordersState as? UiState.Success)?.data.orEmpty()
   val filteredOrders = remember(orders, searchQuery, activeFilter) {
@@ -121,13 +125,41 @@ fun OrdersScreen(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        Text(
-          text = stringResource(R.string.shift_label),
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (isGuest) {
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.testTag("guest_badge"),
+          ) {
+            Text(
+              text = stringResource(R.string.guest_badge),
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
+          TextButton(
+            onClick = onUpgradeToGoogle,
+            enabled = !isProcessing,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier.testTag("guest_upgrade_button"),
+          ) {
+            Text(
+              text = stringResource(R.string.guest_upgrade_button),
+              style = MaterialTheme.typography.labelMedium,
+            )
+          }
+        } else {
+          Text(
+            text = stringResource(R.string.shift_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
         IconButton(
-          onClick = onSignOut,
+          onClick = {
+            if (isGuest) showGuestSignOutConfirm = true else onSignOut()
+          },
           modifier = Modifier
             .size(44.dp)
             .testTag("orders_sign_out_button"),
@@ -260,6 +292,30 @@ fun OrdersScreen(
         }
       }
     }
+  }
+
+  if (showGuestSignOutConfirm) {
+    AlertDialog(
+      onDismissRequest = { showGuestSignOutConfirm = false },
+      title = { Text(text = stringResource(R.string.guest_sign_out_title)) },
+      text = { Text(text = stringResource(R.string.guest_sign_out_body)) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showGuestSignOutConfirm = false
+            onSignOut()
+          },
+          modifier = Modifier.testTag("guest_sign_out_confirm_button"),
+        ) {
+          Text(text = stringResource(R.string.guest_sign_out_confirm))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showGuestSignOutConfirm = false }) {
+          Text(text = stringResource(R.string.action_cancel))
+        }
+      },
+    )
   }
 
   val activeOrder = selectedOrder

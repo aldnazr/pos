@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
 import com.example.data.TillCraftRepository
 import com.example.ui.AuthScreen
@@ -74,9 +75,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppContent() {
   var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+  var isGuest by remember {
+    mutableStateOf(Firebase.auth.currentUser?.isAnonymous == true)
+  }
   DisposableEffect(Unit) {
     val listener = FirebaseAuth.AuthStateListener { auth ->
       currentUser = auth.currentUser
+      isGuest = auth.currentUser?.isAnonymous == true
     }
     Firebase.auth.addAuthStateListener(listener)
     onDispose { Firebase.auth.removeAuthStateListener(listener) }
@@ -85,12 +90,22 @@ fun AppContent() {
   val user = currentUser
   if (user == null) {
     AuthScreen(
-      onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+      onAuthSuccess = {
+        currentUser = Firebase.auth.currentUser
+        isGuest = Firebase.auth.currentUser?.isAnonymous == true
+      },
     )
   } else {
     val uid = user.uid
     key(uid) {
-      TillCraftPosShell(currentUserId = uid)
+      TillCraftPosShell(
+        currentUserId = uid,
+        isGuest = isGuest,
+        onUserUpgraded = {
+          currentUser = Firebase.auth.currentUser
+          isGuest = Firebase.auth.currentUser?.isAnonymous == true
+        },
+      )
     }
   }
 }
@@ -98,6 +113,8 @@ fun AppContent() {
 @Composable
 private fun TillCraftPosShell(
   currentUserId: String,
+  isGuest: Boolean,
+  onUserUpgraded: () -> Unit,
 ) {
   val viewModel: PosViewModel = viewModel(
     key = currentUserId,
@@ -134,6 +151,31 @@ private fun TillCraftPosShell(
   val scannerReadyMsg = stringResource(R.string.scanner_ready_toast)
   val receiptPrintedMsg = stringResource(R.string.receipt_printed_toast)
   val shiftExportedMsg = stringResource(R.string.shift_exported_toast)
+  val guestUpgradedMsg = stringResource(R.string.guest_upgraded_toast)
+
+  var isUpgrading by remember { mutableStateOf(false) }
+  val onUpgradeToGoogle: () -> Unit = {
+    if (!isUpgrading) {
+      isUpgrading = true
+      onGoogleSignInClicked(
+        context = context,
+        credentialManager = credentialManager,
+        onAuthSuccess = {
+          isUpgrading = false
+          onUserUpgraded()
+          viewModel.showToast(guestUpgradedMsg)
+        },
+        onAuthError = { msg ->
+          isUpgrading = false
+          viewModel.showToast(msg)
+        },
+        scope = scope,
+        onAuthCancelled = {
+          isUpgrading = false
+        },
+      )
+    }
+  }
 
   LaunchedEffect(toastMessage) {
     if (toastMessage != null) {
@@ -180,6 +222,8 @@ private fun TillCraftPosShell(
             scannerReadyMsg = scannerReadyMsg,
             receiptPrintedMsg = receiptPrintedMsg,
             shiftExportedMsg = shiftExportedMsg,
+            isGuest = isGuest,
+            onUpgradeToGoogle = onUpgradeToGoogle,
             onSignOut = { signOut(credentialManager, scope) },
             modifier = Modifier
               .fillMaxHeight()
@@ -202,6 +246,8 @@ private fun TillCraftPosShell(
           scannerReadyMsg = scannerReadyMsg,
           receiptPrintedMsg = receiptPrintedMsg,
           shiftExportedMsg = shiftExportedMsg,
+          isGuest = isGuest,
+          onUpgradeToGoogle = onUpgradeToGoogle,
           onSignOut = { signOut(credentialManager, scope) },
           modifier = Modifier.weight(1f),
         )
@@ -235,6 +281,8 @@ private fun PosScreenSwitch(
   scannerReadyMsg: String,
   receiptPrintedMsg: String,
   shiftExportedMsg: String,
+  isGuest: Boolean,
+  onUpgradeToGoogle: () -> Unit,
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -258,6 +306,8 @@ private fun PosScreenSwitch(
       isProcessing = isProcessing,
       onUpdateOrderStatus = viewModel::updateOrderStatus,
       onPrintReceipt = { viewModel.showToast(receiptPrintedMsg) },
+      isGuest = isGuest,
+      onUpgradeToGoogle = onUpgradeToGoogle,
       onSignOut = onSignOut,
       modifier = modifier,
     )

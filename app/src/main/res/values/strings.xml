@@ -9,6 +9,14 @@
     <string name="sign_in_with_google">Sign in with Google</string>
     <string name="sign_out">Sign out</string>
     <string name="cd_sign_out">Sign out of TillCraft</string>
+    <string name="continue_as_guest">Continue as guest</string>
+    <string name="guest_badge">Guest</string>
+    <string name="guest_data_note">Guest data stays tied to this device install. Sign in with Google later to keep it permanently.</string>
+    <string name="guest_upgrade_button">Sign in with Google</string>
+    <string name="guest_sign_out_title">Sign out as guest?</string>
+    <string name="guest_sign_out_body">Signing out as a guest permanently removes access to this guest catalog and orders. Sign in with Google first to keep your data.</string>
+    <string name="guest_sign_out_confirm">Sign out anyway</string>
+    <string name="guest_upgraded_toast">Signed in with Google. Your guest data was kept.</string>
 
     <!-- Navigation -->
     <string name="nav_register">Register</string>

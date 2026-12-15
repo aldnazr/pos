@@ -10,6 +10,7 @@ let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const ALICE_UID = "alice_123";
 const BOB_UID = "bob_456";
+const GUEST_UID = "guest_789";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -207,4 +208,53 @@ test("Cross-user isolation: Alice cannot read or modify Bob's products or orders
   );
   await assertFails(aliceDb.collection(`users/${BOB_UID}/orders`).get());
   await assertFails(aliceDb.collection(`users/${BOB_UID}/orders`).doc("bob_ord").get());
+});
+
+test("Anonymous guest owner: can access own products/orders, cannot access other users", async () => {
+  // Rules authorize by uid only (isOwner), so an anonymous-auth owner has the
+  // same access to their own subtree as a Google-auth owner. Where the
+  // installed rules-unit-testing version supports token options, tag the
+  // context with the anonymous sign-in provider to document intent; the
+  // rules themselves do not distinguish providers.
+  let guestCtx;
+  try {
+    guestCtx = testEnv.authenticatedContext(GUEST_UID, {
+      firebase: { sign_in_provider: "anonymous" },
+    });
+  } catch (_) {
+    guestCtx = testEnv.authenticatedContext(GUEST_UID);
+  }
+  const guestDb = guestCtx.firestore();
+  const created = new Date(Date.now() - 10000);
+
+  await assertSucceeds(
+    guestDb.collection(`users/${GUEST_UID}/products`).doc("TC-ACC-008").set({
+      userId: GUEST_UID,
+      sku: "TC-ACC-008",
+      name: "Heavyweight Canvas Tote",
+      category: "Accessories",
+      priceCents: 2800,
+      stock: 24,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(guestDb.collection(`users/${GUEST_UID}/products`).get());
+  await assertSucceeds(
+    guestDb.collection(`users/${GUEST_UID}/orders`).doc("ord_guest_1").set({
+      userId: GUEST_UID,
+      orderNumber: "#TC-1049",
+      status: "Paid",
+      paymentMethod: "Card",
+      itemsSummary: "Canvas Tote",
+      itemCount: 1,
+      totalCents: 2800,
+      timeLabel: "10:50 AM",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertFails(guestDb.collection(`users/${ALICE_UID}/products`).get());
+  await assertFails(guestDb.collection(`users/${ALICE_UID}/orders`).get());
 });
