@@ -1,5 +1,39 @@
 {
   "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "POS product category tab configuration with visibility flag.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated merchant UID owning this category."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the category (1-40 chars)."
+        },
+        "shownInPos": {
+          "type": "boolean",
+          "description": "Whether this category appears as a filter tab in Register & Catalog."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display order for category tabs and management rows."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when category was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when category was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "name", "shownInPos", "sortOrder", "createdAt", "updatedAt"]
+    },
     "Product": {
       "title": "Product",
       "description": "Catalog product item available for sale at the POS register.",
@@ -19,8 +53,7 @@
         },
         "category": {
           "type": "string",
-          "enum": ["Accessories", "Apparel", "Drinks", "Gift Cards"],
-          "description": "Product category tab."
+          "description": "Product category label (1-40 chars, linked to user categories)."
         },
         "priceCents": {
           "type": "integer",
@@ -101,6 +134,10 @@
     }
   },
   "firestore": {
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "User-scoped dynamic POS categories and tab visibility flags."
+    },
     "/users/{userId}/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
       "description": "User-scoped product catalog and inventory items."

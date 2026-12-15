@@ -21,6 +21,7 @@ import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToLong
 
 class TillCraftRepository(
   private val db: FirebaseFirestore,
@@ -84,23 +85,64 @@ class TillCraftRepository(
     )
   }
 
+  fun observeCategories(userId: String): Flow<List<Category>> = flow {
+    require(userId.isNotBlank()) { "userId must not be blank" }
+    val path = "users/$userId/categories"
+    emitAll(
+      db.collection("users").document(userId).collection("categories")
+        .orderBy("sortOrder", Query.Direction.ASCENDING)
+        .snapshots()
+        .map { snapshot ->
+          snapshot.toObjects(Category::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }
+        .catch { error ->
+          val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+          if (firestoreError == null && error is CancellationException) throw error
+          val exceptionToLog = firestoreError ?: (error as? Exception)
+          if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+            handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+          }
+          throw error
+        }
+    )
+  }
+
   suspend fun seedInitialCatalogAndOrdersIfEmpty(userId: String): Result<Unit> {
     val basePath = "users/$userId"
     return try {
       val uid = requireUserId()
       check(uid == userId) { "Signed-in user changed; refusing cross-user seed." }
 
+      val categoriesRef = db.collection("users").document(uid).collection("categories")
       val productsRef = db.collection("users").document(uid).collection("products")
       val ordersRef = db.collection("users").document(uid).collection("orders")
 
+      val existingCategories = categoriesRef.limit(1).get().await()
       val existingProducts = productsRef.limit(1).get().await()
       val existingOrders = ordersRef.limit(1).get().await()
 
-      if (!existingProducts.isEmpty && !existingOrders.isEmpty) {
+      if (!existingCategories.isEmpty && !existingProducts.isEmpty && !existingOrders.isEmpty) {
         return Result.success(Unit)
       }
 
       val batch = db.batch()
+      if (existingCategories.isEmpty) {
+        SeedData.initialCategories.forEach { seed ->
+          val docRef = categoriesRef.document(seed.docId)
+          val payload = mapOf(
+            "userId" to uid,
+            "name" to seed.name,
+            "shownInPos" to seed.shownInPos,
+            "sortOrder" to seed.sortOrder,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp(),
+          )
+          batch.set(docRef, payload)
+        }
+      }
+
       if (existingProducts.isEmpty) {
         SeedData.initialProducts.forEach { seed ->
           val docRef = productsRef.document(seed.docId)
@@ -152,7 +194,7 @@ class TillCraftRepository(
     userId: String,
     sku: String,
     name: String,
-    category: ProductCategory,
+    categoryName: String,
     priceCents: Long,
     stock: Long,
     imageUrl: String = "",
@@ -163,6 +205,7 @@ class TillCraftRepository(
       check(uid == userId) { "Signed-in user changed; refusing cross-user write." }
       val cleanSku = sku.trim().uppercase().take(40)
       val cleanName = name.trim().take(80)
+      val cleanCategory = categoryName.trim().take(40).ifEmpty { ProductCategory.ACCESSORIES.label }
       require(cleanSku.isNotEmpty()) { "SKU must not be blank" }
       require(cleanName.isNotEmpty()) { "Name must not be blank" }
       require(priceCents in 0L..10_000_000L) { "Price out of allowed range" }
@@ -174,7 +217,7 @@ class TillCraftRepository(
         put("userId", uid)
         put("sku", cleanSku)
         put("name", cleanName)
-        put("category", category.label)
+        put("category", cleanCategory)
         put("priceCents", priceCents)
         put("stock", stock)
         if (imageUrl.isNotBlank()) put("imageUrl", imageUrl.trim().take(1000))
@@ -187,6 +230,116 @@ class TillCraftRepository(
       throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.CREATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun createCategory(
+    userId: String,
+    name: String,
+    shownInPos: Boolean,
+    sortOrder: Long,
+  ): Result<Unit> {
+    var docPath = "users/$userId/categories"
+    return try {
+      val uid = requireUserId()
+      check(uid == userId) { "Signed-in user changed; refusing cross-user write." }
+      val cleanName = name.trim().take(40)
+      require(cleanName.isNotEmpty()) { "Category name must not be blank" }
+      val clampedOrder = sortOrder.coerceIn(0L, 10_000L)
+
+      val docRef = db.collection("users").document(uid).collection("categories").document()
+      docPath = docRef.path
+      val payload = mapOf(
+        "userId" to uid,
+        "name" to cleanName,
+        "shownInPos" to shownInPos,
+        "sortOrder" to clampedOrder,
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+      docRef.set(payload).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.CREATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun updateCategory(
+    userId: String,
+    categoryId: String,
+    oldName: String,
+    newName: String,
+    shownInPos: Boolean,
+  ): Result<Unit> {
+    var docPath = "users/$userId/categories/$categoryId"
+    return try {
+      val uid = requireUserId()
+      check(uid == userId) { "Signed-in user changed; refusing cross-user write." }
+      require(categoryId.isNotBlank()) { "Category ID must not be blank" }
+      val cleanName = newName.trim().take(40)
+      require(cleanName.isNotEmpty()) { "Category name must not be blank" }
+
+      val userRef = db.collection("users").document(uid)
+      val catRef = userRef.collection("categories").document(categoryId)
+      docPath = catRef.path
+
+      val batch = db.batch()
+      batch.update(
+        catRef,
+        mapOf(
+          "name" to cleanName,
+          "shownInPos" to shownInPos,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      )
+
+      if (oldName != cleanName && oldName.isNotBlank()) {
+        val matchingProducts = userRef.collection("products")
+          .whereEqualTo("category", oldName)
+          .get()
+          .await()
+        matchingProducts.documents.take(450).forEach { doc ->
+          batch.update(
+            doc.reference,
+            mapOf(
+              "category" to cleanName,
+              "updatedAt" to FieldValue.serverTimestamp(),
+            )
+          )
+        }
+      }
+
+      batch.commit().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun deleteCategory(
+    userId: String,
+    categoryId: String,
+  ): Result<Unit> {
+    var docPath = "users/$userId/categories/$categoryId"
+    return try {
+      val uid = requireUserId()
+      check(uid == userId) { "Signed-in user changed; refusing cross-user write." }
+      require(categoryId.isNotBlank()) { "Category ID must not be blank" }
+      val catRef = db.collection("users").document(uid).collection("categories").document(categoryId)
+      docPath = catRef.path
+      catRef.delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, docPath)
       Result.failure(e)
     }
   }
@@ -228,6 +381,7 @@ class TillCraftRepository(
     cartItems: List<Pair<Product, Int>>,
     paymentMethod: PaymentMethod,
     nextOrderNumber: String,
+    taxRatePercent: Double = 0.0,
   ): Result<Order> {
     var docPath = "users/$userId/orders"
     return try {
@@ -236,7 +390,9 @@ class TillCraftRepository(
       require(cartItems.isNotEmpty()) { "Cart cannot be empty" }
 
       val totalItems = cartItems.sumOf { it.second }.toLong().coerceAtLeast(1L)
-      val totalCents = cartItems.sumOf { it.first.priceCents * it.second.toLong() }.coerceAtLeast(0L)
+      val subtotalCents = cartItems.sumOf { it.first.priceCents * it.second.toLong() }.coerceAtLeast(0L)
+      val taxCents = (subtotalCents * (taxRatePercent.coerceIn(0.0, 50.0) / 100.0)).roundToLong()
+      val totalCents = (subtotalCents + taxCents).coerceAtLeast(0L)
       val summary = cartItems.joinToString(", ") { (product, qty) ->
         if (qty > 1) "${product.name} (x$qty)" else product.name
       }.take(500)
@@ -324,6 +480,13 @@ class TillCraftRepository(
 }
 
 private object SeedData {
+  data class CategorySeed(
+    val docId: String,
+    val name: String,
+    val shownInPos: Boolean,
+    val sortOrder: Long,
+  )
+
   data class ProductSeed(
     val docId: String,
     val sku: String,
@@ -343,6 +506,13 @@ private object SeedData {
     val itemCount: Long,
     val totalCents: Long,
     val timeLabel: String,
+  )
+
+  val initialCategories = listOf(
+    CategorySeed(docId = "cat_apparel", name = "Apparel", shownInPos = true, sortOrder = 0L),
+    CategorySeed(docId = "cat_drinks", name = "Drinks", shownInPos = true, sortOrder = 1L),
+    CategorySeed(docId = "cat_accessories", name = "Accessories", shownInPos = true, sortOrder = 2L),
+    CategorySeed(docId = "cat_gift_cards", name = "Gift Cards", shownInPos = true, sortOrder = 3L),
   )
 
   val initialProducts = listOf(

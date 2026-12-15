@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.Category
 import com.example.data.Product
 import com.example.data.ProductCategory
 import com.example.data.UiState
@@ -65,30 +68,30 @@ import com.example.ui.components.BarcodeQuickScanDialog
 import com.example.ui.components.PosSearchBar
 import com.example.ui.components.PosUnderlineTabs
 import com.example.ui.components.ProductThumbnail
+import com.example.ui.components.SettingsHeaderIconButton
 import com.example.ui.theme.LocalTillCraftSemanticColors
 import com.example.ui.theme.MonoMedium
 import com.example.ui.theme.MonoSmall
 import java.util.Locale
 import kotlin.math.roundToLong
 
-private enum class CatalogFilter(val label: String) {
-  ALL("All"),
-  APPAREL("Apparel"),
-  DRINKS("Drinks"),
-  ACCESSORIES("Accessories"),
-  GIFT_CARDS("Gift Cards"),
-  LOW("Low"),
+private sealed interface CatalogFilterTab {
+  data object All : CatalogFilterTab
+  data class CategoryTab(val name: String) : CatalogFilterTab
+  data object Low : CatalogFilterTab
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CatalogScreen(
   productsState: UiState<List<Product>>,
+  categoriesState: UiState<List<Category>>,
+  lowStockThreshold: Int,
   isProcessing: Boolean,
   onCreateProduct: (
     name: String,
     sku: String,
-    category: ProductCategory,
+    categoryName: String,
     priceCents: Long,
     stock: Long,
     onDone: () -> Unit,
@@ -101,30 +104,64 @@ fun CatalogScreen(
   ) -> Unit,
   onScannedSkuToCatalogFilter: (String) -> Unit,
   onScannerReadyToast: () -> Unit,
+  onOpenCategories: () -> Unit,
+  onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var searchQuery by remember { mutableStateOf("") }
-  var activeFilter by remember { mutableStateOf(CatalogFilter.ALL) }
+  var activeFilter by remember { mutableStateOf<CatalogFilterTab>(CatalogFilterTab.All) }
   var showSheet by remember { mutableStateOf(false) }
   var editingProduct by remember { mutableStateOf<Product?>(null) }
   var showScannerDialog by remember { mutableStateOf(false) }
 
-  val products = (productsState as? UiState.Success)?.data.orEmpty()
-  val lowOrOutCount = remember(products) { products.count { it.stock <= 5L } }
+  val categories = (categoriesState as? UiState.Success)?.data.orEmpty()
+  val allCategoryNames = remember(categories) {
+    if (categories.isNotEmpty()) {
+      categories.sortedBy { it.sortOrder }.map { it.name }
+    } else {
+      ProductCategory.entries.map { it.label }
+    }
+  }
+  val visibleCategoryNames = remember(categories) {
+    if (categories.isNotEmpty()) {
+      categories.filter { it.shownInPos }.sortedBy { it.sortOrder }.map { it.name }
+    } else {
+      ProductCategory.entries.map { it.label }
+    }
+  }
+  val filterTabs = remember(visibleCategoryNames) {
+    buildList {
+      add(CatalogFilterTab.All)
+      visibleCategoryNames.forEach { add(CatalogFilterTab.CategoryTab(it)) }
+      add(CatalogFilterTab.Low)
+    }
+  }
 
-  val filteredProducts = remember(products, searchQuery, activeFilter) {
+  LaunchedEffect(filterTabs) {
+    val current = activeFilter
+    if (current is CatalogFilterTab.CategoryTab &&
+      filterTabs.none { it is CatalogFilterTab.CategoryTab && it.name.equals(current.name, ignoreCase = true) }
+    ) {
+      activeFilter = CatalogFilterTab.All
+    }
+  }
+
+  val products = (productsState as? UiState.Success)?.data.orEmpty()
+  val thresholdLong = lowStockThreshold.toLong()
+  val lowOrOutCount = remember(products, thresholdLong) {
+    products.count { it.stock <= thresholdLong }
+  }
+
+  val filteredProducts = remember(products, searchQuery, activeFilter, thresholdLong) {
     val q = searchQuery.trim().lowercase()
     products.filter { product ->
       val matchesQuery = q.isEmpty() ||
         product.name.lowercase().contains(q) ||
         product.sku.lowercase().contains(q)
-      val matchesFilter = when (activeFilter) {
-        CatalogFilter.ALL -> true
-        CatalogFilter.APPAREL -> ProductCategory.fromRaw(product.category) == ProductCategory.APPAREL
-        CatalogFilter.DRINKS -> ProductCategory.fromRaw(product.category) == ProductCategory.DRINKS
-        CatalogFilter.ACCESSORIES -> ProductCategory.fromRaw(product.category) == ProductCategory.ACCESSORIES
-        CatalogFilter.GIFT_CARDS -> ProductCategory.fromRaw(product.category) == ProductCategory.GIFT_CARDS
-        CatalogFilter.LOW -> product.stock <= 5L
+      val matchesFilter = when (val tab = activeFilter) {
+        CatalogFilterTab.All -> true
+        is CatalogFilterTab.CategoryTab -> product.category.trim().equals(tab.name.trim(), ignoreCase = true)
+        CatalogFilterTab.Low -> product.stock <= thresholdLong
       }
       matchesQuery && matchesFilter
     }
@@ -150,8 +187,9 @@ fun CatalogScreen(
       )
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
+        SettingsHeaderIconButton(onClick = onOpenSettings)
         IconButton(
           onClick = {
             onScannerReadyToast()
@@ -220,9 +258,15 @@ fun CatalogScreen(
       Spacer(modifier = Modifier.height(4.dp))
 
       PosUnderlineTabs(
-        items = CatalogFilter.entries,
+        items = filterTabs,
         selectedItem = activeFilter,
-        labelProvider = { it.label },
+        labelProvider = { tab ->
+          when (tab) {
+            CatalogFilterTab.All -> stringResource(R.string.filter_all)
+            is CatalogFilterTab.CategoryTab -> tab.name
+            CatalogFilterTab.Low -> stringResource(R.string.filter_low)
+          }
+        },
         onItemSelected = { activeFilter = it },
       )
 
@@ -231,22 +275,65 @@ fun CatalogScreen(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = if (filteredProducts.size == 1) stringResource(R.string.catalog_single_count)
-          else stringResource(R.string.catalog_multi_count, filteredProducts.size),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-          text = stringResource(R.string.catalog_low_or_out_format, lowOrOutCount),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text(
+            text = if (filteredProducts.size == 1) stringResource(R.string.catalog_single_count)
+            else stringResource(R.string.catalog_multi_count, filteredProducts.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = "·",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = stringResource(R.string.catalog_low_or_out_format, lowOrOutCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+              .clip(RoundedCornerShape(4.dp))
+              .clickable { activeFilter = CatalogFilterTab.Low }
+              .padding(horizontal = 4.dp, vertical = 4.dp)
+              .testTag("catalog_low_filter_link"),
+          )
+        }
+
+        Box(
           modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .clickable { activeFilter = CatalogFilter.LOW }
-            .padding(horizontal = 4.dp, vertical = 2.dp)
-            .testTag("catalog_low_filter_link"),
-        )
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onOpenCategories)
+            .testTag("catalog_manage_categories_button"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.height(32.dp),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = stringResource(R.string.catalog_manage_categories),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+        }
       }
     }
 
@@ -312,7 +399,7 @@ fun CatalogScreen(
                   .clip(RoundedCornerShape(8.dp))
                   .clickable {
                     searchQuery = ""
-                    activeFilter = CatalogFilter.ALL
+                    activeFilter = CatalogFilterTab.All
                   },
               ) {
                 Text(
@@ -331,6 +418,7 @@ fun CatalogScreen(
               itemsIndexed(filteredProducts, key = { _, item -> item.id }) { index, product ->
                 CatalogProductRow(
                   product = product,
+                  lowStockThreshold = lowStockThreshold,
                   onClick = {
                     editingProduct = product
                     showSheet = true
@@ -355,9 +443,11 @@ fun CatalogScreen(
     val isNew = currentProduct == null
     var itemName by remember(currentProduct) { mutableStateOf(currentProduct?.name ?: "") }
     var itemSku by remember(currentProduct) { mutableStateOf(currentProduct?.sku ?: "TC-ACC-099") }
-    var itemCategory by remember(currentProduct) {
+    var itemCategoryName by remember(currentProduct, allCategoryNames) {
       mutableStateOf(
-        currentProduct?.let { ProductCategory.fromRaw(it.category) } ?: ProductCategory.ACCESSORIES
+        currentProduct?.category
+          ?: allCategoryNames.firstOrNull()
+          ?: ProductCategory.ACCESSORIES.label
       )
     }
     var priceText by remember(currentProduct) {
@@ -505,11 +595,12 @@ fun CatalogScreen(
                       verticalAlignment = Alignment.CenterVertically,
                     ) {
                       Text(
-                        text = itemCategory.label,
+                        text = itemCategoryName,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                       )
                       Icon(
                         imageVector = Icons.Outlined.KeyboardArrowDown,
@@ -524,11 +615,11 @@ fun CatalogScreen(
                     onDismissRequest = { categoryMenuExpanded = false },
                     containerColor = MaterialTheme.colorScheme.surface,
                   ) {
-                    ProductCategory.entries.forEach { cat ->
+                    allCategoryNames.forEach { catName ->
                       DropdownMenuItem(
-                        text = { Text(cat.label, style = MaterialTheme.typography.bodyMedium) },
+                        text = { Text(catName, style = MaterialTheme.typography.bodyMedium) },
                         onClick = {
-                          itemCategory = cat
+                          itemCategoryName = catName
                           categoryMenuExpanded = false
                         },
                       )
@@ -665,7 +756,7 @@ fun CatalogScreen(
               if (currentProduct == null) {
                 val finalName = itemName.trim().ifEmpty { "Ceramic Pour-Over" }
                 val finalSku = itemSku.trim().ifEmpty { "TC-ACC-099" }.uppercase()
-                onCreateProduct(finalName, finalSku, itemCategory, priceCents, currentStock) {
+                onCreateProduct(finalName, finalSku, itemCategoryName, priceCents, currentStock) {
                   showSheet = false
                 }
               } else {
@@ -701,7 +792,7 @@ fun CatalogScreen(
       onDismiss = { showScannerDialog = false },
       onSkuSubmitted = { sku ->
         searchQuery = sku
-        activeFilter = CatalogFilter.ALL
+        activeFilter = CatalogFilterTab.All
         onScannedSkuToCatalogFilter(sku)
       },
     )
@@ -711,12 +802,14 @@ fun CatalogScreen(
 @Composable
 private fun CatalogProductRow(
   product: Product,
+  lowStockThreshold: Int,
   onClick: () -> Unit,
 ) {
   val semantic = LocalTillCraftSemanticColors.current
+  val thresholdLong = lowStockThreshold.toLong()
   val (badgeText, badgeColor) = when {
     product.stock <= 0L -> stringResource(R.string.status_out) to MaterialTheme.colorScheme.error
-    product.stock <= 5L -> stringResource(R.string.status_low_format, product.stock) to semantic.warning
+    product.stock <= thresholdLong -> stringResource(R.string.status_low_format, product.stock) to semantic.warning
     else -> stringResource(R.string.status_left_format, product.stock) to semantic.success
   }
 

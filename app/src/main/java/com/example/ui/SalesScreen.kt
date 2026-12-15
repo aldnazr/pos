@@ -33,6 +33,7 @@ import com.example.R
 import com.example.data.PaymentMethod
 import com.example.data.formatCents
 import com.example.ui.components.PosUnderlineTabs
+import com.example.ui.components.SettingsHeaderIconButton
 import com.example.ui.theme.MonoLarge
 import com.example.ui.theme.MonoMedium
 import com.example.ui.theme.MonoSmall
@@ -44,6 +45,7 @@ fun SalesScreen(
   summary: SalesSummaryUi,
   onSelectPeriod: (SalesPeriod) -> Unit,
   onCloseShift: () -> Unit,
+  onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Column(
@@ -64,25 +66,31 @@ fun SalesScreen(
         style = MaterialTheme.typography.headlineLarge,
         color = MaterialTheme.colorScheme.onSurface,
       )
-      Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-          .minimumInteractiveComponentSize()
-          .height(40.dp)
-          .clip(RoundedCornerShape(8.dp))
-          .clickable(onClick = onCloseShift)
-          .testTag("sales_close_shift_button"),
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        Box(
-          modifier = Modifier.padding(horizontal = 12.dp),
-          contentAlignment = Alignment.Center,
+        SettingsHeaderIconButton(onClick = onOpenSettings)
+        Surface(
+          shape = RoundedCornerShape(8.dp),
+          color = MaterialTheme.colorScheme.surfaceContainer,
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .height(40.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onCloseShift)
+            .testTag("sales_close_shift_button"),
         ) {
-          Text(
-            text = stringResource(R.string.action_close_shift),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
+          Box(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = stringResource(R.string.action_close_shift),
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+          }
         }
       }
     }

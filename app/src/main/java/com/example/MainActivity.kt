@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -42,14 +43,26 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
+import com.example.data.Category
+import com.example.data.Order
+import com.example.data.PaymentMethod
+import com.example.data.Product
+import com.example.data.TerminalPreferences
+import com.example.data.TerminalPreferencesStore
+import com.example.data.ThemeMode
 import com.example.data.TillCraftRepository
+import com.example.data.UiState
 import com.example.ui.AuthScreen
 import com.example.ui.CatalogScreen
+import com.example.ui.CategoryManagementScreen
 import com.example.ui.OrdersScreen
 import com.example.ui.PosTab
 import com.example.ui.PosViewModel
 import com.example.ui.RegisterScreen
+import com.example.ui.SalesPeriod
 import com.example.ui.SalesScreen
+import com.example.ui.SalesSummaryUi
+import com.example.ui.SettingsScreen
 import com.example.ui.components.FloatingPillToast
 import com.example.ui.components.PosBottomNavigation
 import com.example.ui.components.PosNavigationRail
@@ -60,20 +73,35 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 
+private enum class PosSubScreen {
+  NONE,
+  CATEGORIES,
+  SETTINGS,
+}
+
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    val preferencesStore = TerminalPreferencesStore(applicationContext)
     setContent {
-      TillCraftTheme {
-        AppContent()
+      val prefs by preferencesStore.preferencesFlow.collectAsStateWithLifecycle(
+        initialValue = TerminalPreferences(),
+      )
+      val darkTheme = when (prefs.themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+      }
+      TillCraftTheme(darkTheme = darkTheme) {
+        AppContent(preferencesStore = preferencesStore)
       }
     }
   }
 }
 
 @Composable
-fun AppContent() {
+fun AppContent(preferencesStore: TerminalPreferencesStore) {
   var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
   var isGuest by remember {
     mutableStateOf(Firebase.auth.currentUser?.isAnonymous == true)
@@ -101,6 +129,7 @@ fun AppContent() {
       TillCraftPosShell(
         currentUserId = uid,
         isGuest = isGuest,
+        preferencesStore = preferencesStore,
         onUserUpgraded = {
           currentUser = Firebase.auth.currentUser
           isGuest = Firebase.auth.currentUser?.isAnonymous == true
@@ -114,6 +143,7 @@ fun AppContent() {
 private fun TillCraftPosShell(
   currentUserId: String,
   isGuest: Boolean,
+  preferencesStore: TerminalPreferencesStore,
   onUserUpgraded: () -> Unit,
 ) {
   val viewModel: PosViewModel = viewModel(
@@ -125,7 +155,7 @@ private fun TillCraftPosShell(
         }
         val databaseId = app.getString(R.string.firestore_database_id)
         val db = FirebaseFirestore.getInstance(databaseId)
-        PosViewModel(TillCraftRepository(db), currentUserId)
+        PosViewModel(TillCraftRepository(db), preferencesStore, currentUserId)
       }
     },
   )
@@ -135,14 +165,21 @@ private fun TillCraftPosShell(
   val credentialManager = remember(context) { CredentialManager.create(context) }
 
   var selectedTab by rememberSaveable { mutableStateOf(PosTab.REGISTER) }
-  BackHandler(enabled = selectedTab != PosTab.REGISTER) {
+  var subScreen by rememberSaveable { mutableStateOf(PosSubScreen.NONE) }
+
+  BackHandler(enabled = subScreen != PosSubScreen.NONE) {
+    subScreen = PosSubScreen.NONE
+  }
+  BackHandler(enabled = subScreen == PosSubScreen.NONE && selectedTab != PosTab.REGISTER) {
     selectedTab = PosTab.REGISTER
   }
 
+  val categoriesState by viewModel.categoriesState.collectAsStateWithLifecycle()
   val productsState by viewModel.productsState.collectAsStateWithLifecycle()
   val ordersState by viewModel.ordersState.collectAsStateWithLifecycle()
   val cartQuantities by viewModel.cartQuantities.collectAsStateWithLifecycle()
   val selectedPaymentMethod by viewModel.selectedPaymentMethod.collectAsStateWithLifecycle()
+  val terminalPreferences by viewModel.terminalPreferences.collectAsStateWithLifecycle()
   val isProcessing by viewModel.isProcessingAction.collectAsStateWithLifecycle()
   val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
   val salesPeriod by viewModel.salesPeriod.collectAsStateWithLifecycle()
@@ -177,6 +214,10 @@ private fun TillCraftPosShell(
     }
   }
 
+  val onSignOutAction: () -> Unit = {
+    signOut(credentialManager, scope)
+  }
+
   LaunchedEffect(toastMessage) {
     if (toastMessage != null) {
       delay(2200)
@@ -192,69 +233,120 @@ private fun TillCraftPosShell(
   ) {
     val isExpanded = maxWidth >= 600.dp
 
-    if (isExpanded) {
-      Row(modifier = Modifier.fillMaxSize()) {
-        PosNavigationRail(
-          selectedTab = selectedTab,
-          onSelectTab = { selectedTab = it },
-        )
-        VerticalDivider(
-          thickness = 1.dp,
-          color = MaterialTheme.colorScheme.outlineVariant,
-          modifier = Modifier.fillMaxHeight(),
-        )
+    when (subScreen) {
+      PosSubScreen.CATEGORIES -> {
         Box(
-          modifier = Modifier
-            .weight(1f)
-            .fillMaxHeight(),
+          modifier = Modifier.fillMaxSize(),
           contentAlignment = Alignment.TopCenter,
         ) {
-          PosScreenSwitch(
-            selectedTab = selectedTab,
-            viewModel = viewModel,
+          CategoryManagementScreen(
+            categoriesState = categoriesState,
             productsState = productsState,
-            ordersState = ordersState,
-            cartQuantities = cartQuantities,
-            selectedPaymentMethod = selectedPaymentMethod,
             isProcessing = isProcessing,
-            salesPeriod = salesPeriod,
-            salesSummary = salesSummary,
-            scannerReadyMsg = scannerReadyMsg,
-            receiptPrintedMsg = receiptPrintedMsg,
-            shiftExportedMsg = shiftExportedMsg,
-            isGuest = isGuest,
-            onUpgradeToGoogle = onUpgradeToGoogle,
-            onSignOut = { signOut(credentialManager, scope) },
+            onCreateCategory = viewModel::saveNewCategory,
+            onUpdateCategory = viewModel::updateCategory,
+            onDeleteCategory = viewModel::deleteCategory,
+            onBack = { subScreen = PosSubScreen.NONE },
             modifier = Modifier
               .fillMaxHeight()
               .widthIn(max = 640.dp),
           )
         }
       }
-    } else {
-      Column(modifier = Modifier.fillMaxSize()) {
-        PosScreenSwitch(
-          selectedTab = selectedTab,
-          viewModel = viewModel,
-          productsState = productsState,
-          ordersState = ordersState,
-          cartQuantities = cartQuantities,
-          selectedPaymentMethod = selectedPaymentMethod,
-          isProcessing = isProcessing,
-          salesPeriod = salesPeriod,
-          salesSummary = salesSummary,
-          scannerReadyMsg = scannerReadyMsg,
-          receiptPrintedMsg = receiptPrintedMsg,
-          shiftExportedMsg = shiftExportedMsg,
-          isGuest = isGuest,
-          onUpgradeToGoogle = onUpgradeToGoogle,
-          onSignOut = { signOut(credentialManager, scope) },
-          modifier = Modifier.weight(1f),
-        )
-        PosBottomNavigation(
-          selectedTab = selectedTab,
-          onSelectTab = { selectedTab = it },
-        )
+      PosSubScreen.SETTINGS -> {
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.TopCenter,
+        ) {
+          SettingsScreen(
+            preferences = terminalPreferences,
+            isGuest = isGuest,
+            onSetThemeMode = viewModel::setThemeMode,
+            onSetLowStockThreshold = viewModel::setLowStockThreshold,
+            onSetTaxRatePercent = viewModel::setTaxRatePercent,
+            onSetBeepOnScan = viewModel::setBeepOnScan,
+            onSignOut = onSignOutAction,
+            onBack = { subScreen = PosSubScreen.NONE },
+            modifier = Modifier
+              .fillMaxHeight()
+              .widthIn(max = 640.dp),
+          )
+        }
+      }
+      PosSubScreen.NONE -> {
+        if (isExpanded) {
+          Row(modifier = Modifier.fillMaxSize()) {
+            PosNavigationRail(
+              selectedTab = selectedTab,
+              onSelectTab = { selectedTab = it },
+            )
+            VerticalDivider(
+              thickness = 1.dp,
+              color = MaterialTheme.colorScheme.outlineVariant,
+              modifier = Modifier.fillMaxHeight(),
+            )
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+              contentAlignment = Alignment.TopCenter,
+            ) {
+              PosScreenSwitch(
+                selectedTab = selectedTab,
+                viewModel = viewModel,
+                categoriesState = categoriesState,
+                productsState = productsState,
+                ordersState = ordersState,
+                cartQuantities = cartQuantities,
+                selectedPaymentMethod = selectedPaymentMethod,
+                terminalPreferences = terminalPreferences,
+                isProcessing = isProcessing,
+                salesPeriod = salesPeriod,
+                salesSummary = salesSummary,
+                scannerReadyMsg = scannerReadyMsg,
+                receiptPrintedMsg = receiptPrintedMsg,
+                shiftExportedMsg = shiftExportedMsg,
+                isGuest = isGuest,
+                onUpgradeToGoogle = onUpgradeToGoogle,
+                onSignOut = onSignOutAction,
+                onOpenCategories = { subScreen = PosSubScreen.CATEGORIES },
+                onOpenSettings = { subScreen = PosSubScreen.SETTINGS },
+                modifier = Modifier
+                  .fillMaxHeight()
+                  .widthIn(max = 640.dp),
+              )
+            }
+          }
+        } else {
+          Column(modifier = Modifier.fillMaxSize()) {
+            PosScreenSwitch(
+              selectedTab = selectedTab,
+              viewModel = viewModel,
+              categoriesState = categoriesState,
+              productsState = productsState,
+              ordersState = ordersState,
+              cartQuantities = cartQuantities,
+              selectedPaymentMethod = selectedPaymentMethod,
+              terminalPreferences = terminalPreferences,
+              isProcessing = isProcessing,
+              salesPeriod = salesPeriod,
+              salesSummary = salesSummary,
+              scannerReadyMsg = scannerReadyMsg,
+              receiptPrintedMsg = receiptPrintedMsg,
+              shiftExportedMsg = shiftExportedMsg,
+              isGuest = isGuest,
+              onUpgradeToGoogle = onUpgradeToGoogle,
+              onSignOut = onSignOutAction,
+              onOpenCategories = { subScreen = PosSubScreen.CATEGORIES },
+              onOpenSettings = { subScreen = PosSubScreen.SETTINGS },
+              modifier = Modifier.weight(1f),
+            )
+            PosBottomNavigation(
+              selectedTab = selectedTab,
+              onSelectTab = { selectedTab = it },
+            )
+          }
+        }
       }
     }
 
@@ -271,26 +363,32 @@ private fun TillCraftPosShell(
 private fun PosScreenSwitch(
   selectedTab: PosTab,
   viewModel: PosViewModel,
-  productsState: com.example.data.UiState<List<com.example.data.Product>>,
-  ordersState: com.example.data.UiState<List<com.example.data.Order>>,
+  categoriesState: UiState<List<Category>>,
+  productsState: UiState<List<Product>>,
+  ordersState: UiState<List<Order>>,
   cartQuantities: Map<String, Int>,
-  selectedPaymentMethod: com.example.data.PaymentMethod,
+  selectedPaymentMethod: PaymentMethod,
+  terminalPreferences: TerminalPreferences,
   isProcessing: Boolean,
-  salesPeriod: com.example.ui.SalesPeriod,
-  salesSummary: com.example.ui.SalesSummaryUi,
+  salesPeriod: SalesPeriod,
+  salesSummary: SalesSummaryUi,
   scannerReadyMsg: String,
   receiptPrintedMsg: String,
   shiftExportedMsg: String,
   isGuest: Boolean,
   onUpgradeToGoogle: () -> Unit,
   onSignOut: () -> Unit,
+  onOpenCategories: () -> Unit,
+  onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   when (selectedTab) {
     PosTab.REGISTER -> RegisterScreen(
       productsState = productsState,
+      categoriesState = categoriesState,
       cartQuantities = cartQuantities,
       selectedPaymentMethod = selectedPaymentMethod,
+      taxRatePercent = terminalPreferences.taxRatePercent,
       isProcessing = isProcessing,
       onIncrementCart = viewModel::incrementCart,
       onDecrementCart = viewModel::decrementCart,
@@ -299,6 +397,7 @@ private fun PosScreenSwitch(
       onCompleteSale = viewModel::completeSale,
       onScannedSku = { sku -> viewModel.addScannedSkuToCart(sku) },
       onScannerReadyToast = { viewModel.showToast(scannerReadyMsg) },
+      onOpenSettings = onOpenSettings,
       modifier = modifier,
     )
     PosTab.ORDERS -> OrdersScreen(
@@ -306,18 +405,23 @@ private fun PosScreenSwitch(
       isProcessing = isProcessing,
       onUpdateOrderStatus = viewModel::updateOrderStatus,
       onPrintReceipt = { viewModel.showToast(receiptPrintedMsg) },
+      onSignOut = onSignOut,
+      onOpenSettings = onOpenSettings,
       isGuest = isGuest,
       onUpgradeToGoogle = onUpgradeToGoogle,
-      onSignOut = onSignOut,
       modifier = modifier,
     )
     PosTab.CATALOG -> CatalogScreen(
       productsState = productsState,
+      categoriesState = categoriesState,
+      lowStockThreshold = terminalPreferences.lowStockThreshold,
       isProcessing = isProcessing,
       onCreateProduct = viewModel::saveNewProduct,
       onUpdateProduct = viewModel::updateProduct,
-      onScannedSkuToCatalogFilter = { sku -> viewModel.showToast("Filtered: $sku") },
+      onScannedSkuToCatalogFilter = viewModel::onCatalogSkuScanned,
       onScannerReadyToast = { viewModel.showToast(scannerReadyMsg) },
+      onOpenCategories = onOpenCategories,
+      onOpenSettings = onOpenSettings,
       modifier = modifier,
     )
     PosTab.SALES -> SalesScreen(
@@ -325,6 +429,7 @@ private fun PosScreenSwitch(
       summary = salesSummary,
       onSelectPeriod = viewModel::selectSalesPeriod,
       onCloseShift = { viewModel.showToast(shiftExportedMsg) },
+      onOpenSettings = onOpenSettings,
       modifier = modifier,
     )
   }

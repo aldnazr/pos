@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.Category
 import com.example.data.PaymentMethod
 import com.example.data.Product
 import com.example.data.ProductCategory
@@ -57,23 +59,21 @@ import com.example.ui.components.BarcodeQuickScanDialog
 import com.example.ui.components.PosSearchBar
 import com.example.ui.components.PosUnderlineTabs
 import com.example.ui.components.ProductThumbnail
+import com.example.ui.components.SettingsHeaderIconButton
 import com.example.ui.theme.MonoHeadline
 import com.example.ui.theme.MonoMedium
-
-private enum class RegisterFilter(val label: String) {
-  ALL("All"),
-  APPAREL("Apparel"),
-  DRINKS("Drinks"),
-  ACCESSORIES("Accessories"),
-  GIFT_CARDS("Gift Cards"),
-}
+import com.example.ui.theme.MonoSmall
+import java.util.Locale
+import kotlin.math.roundToLong
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegisterScreen(
   productsState: UiState<List<Product>>,
+  categoriesState: UiState<List<Category>>,
   cartQuantities: Map<String, Int>,
   selectedPaymentMethod: PaymentMethod,
+  taxRatePercent: Double,
   isProcessing: Boolean,
   onIncrementCart: (String) -> Unit,
   onDecrementCart: (String) -> Unit,
@@ -82,27 +82,44 @@ fun RegisterScreen(
   onCompleteSale: (onDone: () -> Unit) -> Unit,
   onScannedSku: (String) -> Unit,
   onScannerReadyToast: () -> Unit,
+  onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var searchQuery by remember { mutableStateOf("") }
-  var activeFilter by remember { mutableStateOf(RegisterFilter.ALL) }
+  val allTabLabel = stringResource(R.string.filter_all)
+  var selectedCategoryTab by remember { mutableStateOf<String?>(null) }
   var showPaymentSheet by remember { mutableStateOf(false) }
   var showScannerDialog by remember { mutableStateOf(false) }
 
+  val categories = (categoriesState as? UiState.Success)?.data.orEmpty()
+  val visibleCategoryNames = remember(categories) {
+    if (categories.isNotEmpty()) {
+      categories.filter { it.shownInPos }.sortedBy { it.sortOrder }.map { it.name }
+    } else {
+      ProductCategory.entries.map { it.label }
+    }
+  }
+
+  LaunchedEffect(visibleCategoryNames) {
+    val active = selectedCategoryTab
+    if (active != null && visibleCategoryNames.none { it.equals(active, ignoreCase = true) }) {
+      selectedCategoryTab = null
+    }
+  }
+
+  val tabItems = remember(visibleCategoryNames) {
+    listOf<String?>(null) + visibleCategoryNames
+  }
+
   val products = (productsState as? UiState.Success)?.data.orEmpty()
-  val filteredProducts = remember(products, searchQuery, activeFilter) {
+  val filteredProducts = remember(products, searchQuery, selectedCategoryTab) {
     val q = searchQuery.trim().lowercase()
     products.filter { product ->
       val matchesQuery = q.isEmpty() ||
         product.name.lowercase().contains(q) ||
         product.sku.lowercase().contains(q)
-      val matchesFilter = when (activeFilter) {
-        RegisterFilter.ALL -> true
-        RegisterFilter.APPAREL -> ProductCategory.fromRaw(product.category) == ProductCategory.APPAREL
-        RegisterFilter.DRINKS -> ProductCategory.fromRaw(product.category) == ProductCategory.DRINKS
-        RegisterFilter.ACCESSORIES -> ProductCategory.fromRaw(product.category) == ProductCategory.ACCESSORIES
-        RegisterFilter.GIFT_CARDS -> ProductCategory.fromRaw(product.category) == ProductCategory.GIFT_CARDS
-      }
+      val activeCat = selectedCategoryTab
+      val matchesFilter = activeCat == null || product.category.trim().equals(activeCat.trim(), ignoreCase = true)
       matchesQuery && matchesFilter
     }
   }
@@ -110,10 +127,19 @@ fun RegisterScreen(
   val totalQty = remember(products, cartQuantities) {
     products.sumOf { cartQuantities[it.id] ?: 0 }
   }
-  val totalCents = remember(products, cartQuantities) {
+  val subtotalCents = remember(products, cartQuantities) {
     products.sumOf { (cartQuantities[it.id] ?: 0).toLong() * it.priceCents }
   }
+  val taxCents = remember(subtotalCents, taxRatePercent) {
+    (subtotalCents * (taxRatePercent.coerceIn(0.0, 50.0) / 100.0)).roundToLong()
+  }
+  val totalCents = subtotalCents + taxCents
+  val formattedSubtotal = remember(subtotalCents) { formatCents(subtotalCents) }
+  val formattedTax = remember(taxCents) { formatCents(taxCents) }
   val formattedTotal = remember(totalCents) { formatCents(totalCents) }
+  val formattedTaxPct = remember(taxRatePercent) {
+    String.format(Locale.US, "%.1f", taxRatePercent)
+  }
 
   Column(
     modifier = modifier
@@ -135,8 +161,9 @@ fun RegisterScreen(
       )
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
+        SettingsHeaderIconButton(onClick = onOpenSettings)
         IconButton(
           onClick = {
             onScannerReadyToast()
@@ -192,10 +219,10 @@ fun RegisterScreen(
       )
 
       PosUnderlineTabs(
-        items = RegisterFilter.entries,
-        selectedItem = activeFilter,
-        labelProvider = { it.label },
-        onItemSelected = { activeFilter = it },
+        items = tabItems,
+        selectedItem = selectedCategoryTab,
+        labelProvider = { it ?: allTabLabel },
+        onItemSelected = { selectedCategoryTab = it },
       )
     }
 
@@ -375,6 +402,61 @@ fun RegisterScreen(
               modifier = Modifier.size(18.dp),
             )
           }
+        }
+
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+          Spacer(modifier = Modifier.height(2.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = stringResource(R.string.register_subtotal_label),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = formattedSubtotal,
+              style = MonoSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = stringResource(R.string.register_tax_label_format, formattedTaxPct),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = formattedTax,
+              style = MonoSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = stringResource(R.string.register_total_label),
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+              text = formattedTotal,
+              style = MonoMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+          }
+          Spacer(modifier = Modifier.height(2.dp))
+          HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }
 
         Row(

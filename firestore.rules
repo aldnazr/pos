@@ -28,12 +28,22 @@ service cloud.firestore {
       return resource.data;
     }
 
+    // --- Category Validation ---
+    function isValidCategory(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+             data.shownInPos is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // --- Product Validation ---
     function isValidProduct(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40 &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-             data.category in ['Accessories', 'Apparel', 'Drinks', 'Gift Cards'] &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
              data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 10000000 &&
              data.stock is int && data.stock >= 0 && data.stock <= 1000000 &&
              (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
@@ -53,6 +63,28 @@ service cloud.firestore {
              data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 30 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User-Scoped Categories ---
+    match /users/{userId}/categories/{categoryId} {
+      allow get: if isOwner(userId) && isValidId(categoryId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(categoryId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'name', 'shownInPos', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'shownInPos', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidCategory(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(categoryId) &&
+                       isValidCategory(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shownInPos', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(categoryId);
     }
 
     // --- User-Scoped Product Catalog ---

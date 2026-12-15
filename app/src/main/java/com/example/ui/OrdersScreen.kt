@@ -56,6 +56,7 @@ import com.example.data.UiState
 import com.example.data.formatCents
 import com.example.ui.components.PosSearchBar
 import com.example.ui.components.PosUnderlineTabs
+import com.example.ui.components.SettingsHeaderIconButton
 import com.example.ui.theme.LocalTillCraftSemanticColors
 import com.example.ui.theme.MonoHeadline
 import com.example.ui.theme.MonoMedium
@@ -75,6 +76,7 @@ fun OrdersScreen(
   onUpdateOrderStatus: (orderId: String, status: OrderStatus, onDone: () -> Unit) -> Unit,
   onPrintReceipt: () -> Unit,
   onSignOut: () -> Unit,
+  onOpenSettings: () -> Unit,
   isGuest: Boolean = false,
   onUpgradeToGoogle: () -> Unit = {},
   modifier: Modifier = Modifier,
@@ -156,12 +158,13 @@ fun OrdersScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+        SettingsHeaderIconButton(onClick = onOpenSettings)
         IconButton(
           onClick = {
             if (isGuest) showGuestSignOutConfirm = true else onSignOut()
           },
           modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .testTag("orders_sign_out_button"),
         ) {
           Icon(

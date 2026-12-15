@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material3.AlertDialog
@@ -45,6 +46,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -75,6 +77,26 @@ import com.example.R
 import com.example.data.Product
 import com.example.ui.PosTab
 import com.example.ui.theme.MonoSmall
+
+@Composable
+fun SettingsHeaderIconButton(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  IconButton(
+    onClick = onClick,
+    modifier = modifier
+      .size(48.dp)
+      .testTag("header_settings_button"),
+  ) {
+    Icon(
+      imageVector = Icons.Outlined.Settings,
+      contentDescription = stringResource(R.string.cd_settings),
+      tint = MaterialTheme.colorScheme.onSurface,
+      modifier = Modifier.size(20.dp),
+    )
+  }
+}
 
 @Composable
 fun PosSearchBar(

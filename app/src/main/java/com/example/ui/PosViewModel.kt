@@ -3,11 +3,15 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.Category
 import com.example.data.Order
 import com.example.data.OrderStatus
 import com.example.data.PaymentMethod
 import com.example.data.Product
-import com.example.data.ProductCategory
+import com.example.data.ScanFeedbackPlayer
+import com.example.data.TerminalPreferences
+import com.example.data.TerminalPreferencesStore
+import com.example.data.ThemeMode
 import com.example.data.TillCraftRepository
 import com.example.data.UiState
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -59,8 +63,35 @@ data class SalesSummaryUi(
 
 class PosViewModel(
   private val repository: TillCraftRepository,
+  private val preferencesStore: TerminalPreferencesStore,
   private val currentUserId: String,
 ) : ViewModel() {
+
+  val terminalPreferences: StateFlow<TerminalPreferences> =
+    preferencesStore.preferencesFlow
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = TerminalPreferences(),
+      )
+
+  val categoriesState: StateFlow<UiState<List<Category>>> =
+    repository.observeCategories(currentUserId)
+      .map<List<Category>, UiState<List<Category>>> { UiState.Success(it) }
+      .catch { error ->
+        val firestoreError = generateSequence(error) { it.cause }
+          .filterIsInstance<FirebaseFirestoreException>()
+          .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        val rootError = firestoreError ?: error
+        Log.w(TAG, "Error observing categories", rootError)
+        emit(UiState.Error(rootError.message ?: "Failed to load categories"))
+      }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = UiState.Loading,
+      )
 
   val productsState: StateFlow<UiState<List<Product>>> =
     repository.observeProducts(currentUserId)
@@ -186,12 +217,28 @@ class PosViewModel(
     }
     return if (match != null) {
       incrementCart(match.id)
+      if (terminalPreferences.value.beepOnScan) {
+        ScanFeedbackPlayer.playMatchBeep()
+      }
       showToast("Added ${match.name}")
       true
     } else {
       showToast("No item matching $clean")
       false
     }
+  }
+
+  fun onCatalogSkuScanned(rawSku: String) {
+    val clean = rawSku.trim().uppercase()
+    if (clean.isEmpty()) return
+    val products = (productsState.value as? UiState.Success)?.data.orEmpty()
+    val hasMatch = products.any {
+      it.sku.equals(clean, ignoreCase = true) || it.name.contains(clean, ignoreCase = true)
+    }
+    if (hasMatch && terminalPreferences.value.beepOnScan) {
+      ScanFeedbackPlayer.playMatchBeep()
+    }
+    showToast("Filtered: $clean")
   }
 
   fun completeSale(onCompleted: () -> Unit) {
@@ -208,6 +255,7 @@ class PosViewModel(
       order.orderNumber.removePrefix("#TC-").toIntOrNull()
     }.maxOrNull() ?: 1048
     val nextOrderNumber = "#TC-${maxNum + 1}"
+    val taxRatePercent = terminalPreferences.value.taxRatePercent
 
     viewModelScope.launch {
       _isProcessingAction.value = true
@@ -216,6 +264,7 @@ class PosViewModel(
         cartItems = cartItems,
         paymentMethod = _selectedPaymentMethod.value,
         nextOrderNumber = nextOrderNumber,
+        taxRatePercent = taxRatePercent,
       )
       _isProcessingAction.value = false
       result.fold(
@@ -242,7 +291,7 @@ class PosViewModel(
   fun saveNewProduct(
     name: String,
     sku: String,
-    category: ProductCategory,
+    categoryName: String,
     priceCents: Long,
     stock: Long,
     onSaved: () -> Unit,
@@ -253,7 +302,7 @@ class PosViewModel(
         userId = currentUserId,
         sku = sku,
         name = name,
-        category = category,
+        categoryName = categoryName,
         priceCents = priceCents,
         stock = stock,
       )
@@ -267,6 +316,136 @@ class PosViewModel(
           showToast(err.localizedMessage ?: "Unable to add item")
         },
       )
+    }
+  }
+
+  fun saveNewCategory(
+    name: String,
+    shownInPos: Boolean,
+    onDone: () -> Unit,
+  ) {
+    val cleanName = name.trim().take(40)
+    if (cleanName.isEmpty()) {
+      showToast("Enter a category name")
+      return
+    }
+    val existing = (categoriesState.value as? UiState.Success)?.data.orEmpty()
+    if (existing.any { it.name.equals(cleanName, ignoreCase = true) }) {
+      showToast("Category already exists")
+      return
+    }
+    val nextSortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1L) + 1L
+    viewModelScope.launch {
+      _isProcessingAction.value = true
+      val result = repository.createCategory(
+        userId = currentUserId,
+        name = cleanName,
+        shownInPos = shownInPos,
+        sortOrder = nextSortOrder,
+      )
+      _isProcessingAction.value = false
+      result.fold(
+        onSuccess = {
+          showToast("Category added")
+          onDone()
+        },
+        onFailure = { err ->
+          showToast(err.localizedMessage ?: "Unable to add category")
+        },
+      )
+    }
+  }
+
+  fun updateCategory(
+    category: Category,
+    newName: String,
+    shownInPos: Boolean,
+    onDone: () -> Unit,
+  ) {
+    val cleanName = newName.trim().take(40)
+    if (cleanName.isEmpty()) {
+      showToast("Enter a category name")
+      return
+    }
+    val existing = (categoriesState.value as? UiState.Success)?.data.orEmpty()
+    if (existing.any { it.id != category.id && it.name.equals(cleanName, ignoreCase = true) }) {
+      showToast("Category already exists")
+      return
+    }
+    viewModelScope.launch {
+      _isProcessingAction.value = true
+      val result = repository.updateCategory(
+        userId = currentUserId,
+        categoryId = category.id,
+        oldName = category.name,
+        newName = cleanName,
+        shownInPos = shownInPos,
+      )
+      _isProcessingAction.value = false
+      result.fold(
+        onSuccess = {
+          showToast("Category updated")
+          onDone()
+        },
+        onFailure = { err ->
+          showToast(err.localizedMessage ?: "Unable to update category")
+        },
+      )
+    }
+  }
+
+  fun deleteCategory(
+    categoryId: String,
+    onDone: () -> Unit,
+  ) {
+    viewModelScope.launch {
+      _isProcessingAction.value = true
+      val result = repository.deleteCategory(
+        userId = currentUserId,
+        categoryId = categoryId,
+      )
+      _isProcessingAction.value = false
+      result.fold(
+        onSuccess = {
+          showToast("Category deleted")
+          onDone()
+        },
+        onFailure = { err ->
+          showToast(err.localizedMessage ?: "Unable to delete category")
+        },
+      )
+    }
+  }
+
+  fun setThemeMode(mode: ThemeMode) {
+    viewModelScope.launch {
+      preferencesStore.setThemeMode(mode)
+      showToast("Theme: ${mode.label}")
+    }
+  }
+
+  fun setLowStockThreshold(units: Int) {
+    val clamped = units.coerceIn(1, 100)
+    viewModelScope.launch {
+      preferencesStore.setLowStockThreshold(clamped)
+      showToast("Low-stock threshold: $clamped units")
+    }
+  }
+
+  fun setTaxRatePercent(ratePercent: Double) {
+    val clamped = ratePercent.coerceIn(0.0, 50.0)
+    viewModelScope.launch {
+      preferencesStore.setTaxRatePercent(clamped)
+      showToast("Tax rate updated")
+    }
+  }
+
+  fun setBeepOnScan(enabled: Boolean) {
+    viewModelScope.launch {
+      preferencesStore.setBeepOnScan(enabled)
+      if (enabled) {
+        ScanFeedbackPlayer.playMatchBeep()
+      }
     }
   }
 

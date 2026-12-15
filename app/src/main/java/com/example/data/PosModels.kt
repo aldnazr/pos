@@ -61,6 +61,18 @@ data class Product(
 
 @Keep
 @IgnoreExtraProperties
+data class Category(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val name: String = "",
+  val shownInPos: Boolean = true,
+  val sortOrder: Long = 0L,
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
 data class Order(
   @DocumentId val id: String = "",
   val userId: String = "",

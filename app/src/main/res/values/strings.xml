@@ -106,4 +106,59 @@
     <string name="status_left_format">%1$d left</string>
     <string name="loading_label">Syncing TillCraft data…</string>
     <string name="retry_label">Retry</string>
+    <string name="cd_settings">Settings</string>
+    <string name="catalog_manage_categories">Categories</string>
+
+    <!-- Tax Summary -->
+    <string name="register_subtotal_label">Subtotal</string>
+    <string name="register_tax_label_format">Tax (%1$s%%)</string>
+    <string name="register_total_label">Total</string>
+
+    <!-- Category Management -->
+    <string name="categories_title">Categories</string>
+    <string name="cd_back_to_catalog">Back to Catalog</string>
+    <string name="categories_add">Add</string>
+    <string name="categories_single_count">1 category</string>
+    <string name="categories_multi_count">%1$d categories</string>
+    <string name="categories_tap_hint">Tap to rename or remove</string>
+    <string name="categories_single_item">1 item</string>
+    <string name="categories_multi_items">%1$d items</string>
+    <string name="categories_shown_in_pos">Shown in POS</string>
+    <string name="categories_hidden">Hidden</string>
+    <string name="categories_empty_title">No categories yet</string>
+    <string name="categories_empty_subtitle">Add a product category to organize your Register and Catalog tabs.</string>
+    <string name="category_sheet_edit_title">Edit category</string>
+    <string name="category_sheet_new_title">New category</string>
+    <string name="category_sheet_subtitle">Updates tabs in Catalog &amp; Register</string>
+    <string name="category_field_name">Category name</string>
+    <string name="category_placeholder_name">e.g. Pantry</string>
+    <string name="category_show_in_pos">Show in POS tabs</string>
+    <string name="action_delete">Delete</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="cd_back">Back</string>
+    <string name="settings_version">v2.4.0</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_subtitle">Choose how TillCraft looks on this terminal.</string>
+    <string name="settings_section_catalog">Catalog</string>
+    <string name="settings_low_stock_title">Low-stock threshold</string>
+    <string name="settings_low_stock_subtitle">Flag items at or below this count</string>
+    <string name="settings_units_format">%1$d units</string>
+    <string name="settings_low_stock_dialog_title">Low-stock threshold</string>
+    <string name="settings_low_stock_dialog_hint">Flag items at or below this unit count (1–100).</string>
+    <string name="settings_section_hardware">Counter &amp; Hardware</string>
+    <string name="settings_terminal_id_title">Terminal ID</string>
+    <string name="settings_terminal_id_subtitle">TillCraft · Counter 01</string>
+    <string name="settings_terminal_id_value">TC-01</string>
+    <string name="settings_printer_title">Receipt printer</string>
+    <string name="settings_printer_subtitle">Star mPOP · Bluetooth</string>
+    <string name="settings_printer_ready">Ready</string>
+    <string name="settings_tax_rate_title">Tax rate</string>
+    <string name="settings_tax_rate_subtitle">Applied automatically at checkout</string>
+    <string name="settings_tax_rate_dialog_title">Tax rate (%)</string>
+    <string name="settings_tax_rate_dialog_hint">Applied automatically to Register checkouts (0.0–50.0%).</string>
+    <string name="settings_beep_title">Beep on scan</string>
+    <string name="settings_beep_subtitle">Play tone when barcode matches</string>
+    <string name="settings_lock_terminal">Lock terminal</string>
 </resources>
