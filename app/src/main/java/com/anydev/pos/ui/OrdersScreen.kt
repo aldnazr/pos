@@ -1,4 +1,4 @@
-package com.example.ui
+package com.anydev.pos.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,17 +49,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
-import com.example.data.Order
-import com.example.data.OrderStatus
-import com.example.data.UiState
-import com.example.data.formatCents
-import com.example.ui.components.PosSearchBar
-import com.example.ui.components.PosUnderlineTabs
-import com.example.ui.components.SettingsHeaderIconButton
-import com.example.ui.theme.LocalTillCraftSemanticColors
-import com.example.ui.theme.MonoHeadline
-import com.example.ui.theme.MonoMedium
+import com.anydev.pos.R
+import com.anydev.pos.data.Order
+import com.anydev.pos.data.OrderStatus
+import com.anydev.pos.data.UiState
+import com.anydev.pos.data.formatCents
+import com.anydev.pos.ui.components.PosSearchBar
+import com.anydev.pos.ui.components.PosUnderlineTabs
+import com.anydev.pos.ui.components.SettingsHeaderIconButton
+import com.anydev.pos.ui.theme.LocalTillCraftSemanticColors
+import com.anydev.pos.ui.theme.MonoHeadline
+import com.anydev.pos.ui.theme.MonoMedium
 
 private enum class OrderFilter(val label: String) {
   ALL("All"),

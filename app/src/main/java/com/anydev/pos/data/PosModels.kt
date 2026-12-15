@@ -1,4 +1,4 @@
-package com.example.data
+package com.anydev.pos.data
 
 import androidx.annotation.Keep
 import com.google.firebase.Timestamp

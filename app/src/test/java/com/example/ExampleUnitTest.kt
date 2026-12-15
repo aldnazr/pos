@@ -1,4 +1,4 @@
-package com.example
+package com.anydev.pos
 
 import org.junit.Assert.*
 import org.junit.Test

@@ -1,7 +1,7 @@
-package com.example.data
+package com.anydev.pos.data
 
 import android.content.Context
-import com.example.R
+import com.anydev.pos.R
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth

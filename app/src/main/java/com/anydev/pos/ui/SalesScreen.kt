@@ -1,4 +1,4 @@
-package com.example.ui
+package com.anydev.pos.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,14 +29,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.example.R
-import com.example.data.PaymentMethod
-import com.example.data.formatCents
-import com.example.ui.components.PosUnderlineTabs
-import com.example.ui.components.SettingsHeaderIconButton
-import com.example.ui.theme.MonoLarge
-import com.example.ui.theme.MonoMedium
-import com.example.ui.theme.MonoSmall
+import com.anydev.pos.R
+import com.anydev.pos.data.PaymentMethod
+import com.anydev.pos.data.formatCents
+import com.anydev.pos.ui.components.PosUnderlineTabs
+import com.anydev.pos.ui.components.SettingsHeaderIconButton
+import com.anydev.pos.ui.theme.MonoLarge
+import com.anydev.pos.ui.theme.MonoMedium
+import com.anydev.pos.ui.theme.MonoSmall
 import java.util.Locale
 
 @Composable

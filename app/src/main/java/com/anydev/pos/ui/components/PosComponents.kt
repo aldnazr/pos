@@ -1,4 +1,4 @@
-package com.example.ui.components
+package com.anydev.pos.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -73,10 +73,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.R
-import com.example.data.Product
-import com.example.ui.PosTab
-import com.example.ui.theme.MonoSmall
+import com.anydev.pos.R
+import com.anydev.pos.data.Product
+import com.anydev.pos.ui.PosTab
+import com.anydev.pos.ui.theme.MonoSmall
 
 @Composable
 fun SettingsHeaderIconButton(

@@ -1,4 +1,4 @@
-package com.example.ui
+package com.anydev.pos.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -56,11 +56,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
-import com.example.data.Category
-import com.example.data.Product
-import com.example.data.UiState
-import com.example.ui.theme.MonoSmall
+import com.anydev.pos.R
+import com.anydev.pos.data.Category
+import com.anydev.pos.data.Product
+import com.anydev.pos.data.UiState
+import com.anydev.pos.ui.theme.MonoSmall
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

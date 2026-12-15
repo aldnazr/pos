@@ -1,4 +1,4 @@
-package com.example.ui
+package com.anydev.pos.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -52,12 +52,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
-import com.example.data.TerminalPreferences
-import com.example.data.ThemeMode
-import com.example.ui.theme.LocalTillCraftSemanticColors
-import com.example.ui.theme.MonoMedium
-import com.example.ui.theme.MonoSmall
+import com.anydev.pos.R
+import com.anydev.pos.data.TerminalPreferences
+import com.anydev.pos.data.ThemeMode
+import com.anydev.pos.ui.theme.LocalTillCraftSemanticColors
+import com.anydev.pos.ui.theme.MonoMedium
+import com.anydev.pos.ui.theme.MonoSmall
 import java.util.Locale
 
 @Composable

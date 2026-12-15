@@ -1,4 +1,4 @@
-package com.example.ui
+package com.anydev.pos.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -41,11 +41,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
-import com.example.R
-import com.example.auth.attemptAutoSignIn
-import com.example.auth.onGoogleSignInClicked
-import com.example.auth.onGuestSignInClicked
-import com.example.ui.theme.MonoSmall
+import com.anydev.pos.R
+import com.anydev.pos.auth.attemptAutoSignIn
+import com.anydev.pos.auth.onGoogleSignInClicked
+import com.anydev.pos.auth.onGuestSignInClicked
+import com.anydev.pos.ui.theme.MonoSmall
 
 @Composable
 fun AuthScreen(
